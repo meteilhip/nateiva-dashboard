@@ -2580,6 +2580,15 @@
           return;
         }
       } catch (e2) { }
+      // Produit vendu : rempli depuis Ma journée, modifiable, obligatoire.
+      try {
+        var ptEl = document.getElementById('fuProductType');
+        if (ptEl && !ptEl.value && window.followupEditMode !== 'edit') {
+          var dcx0 = getDayCx();
+          if (dcx0 && dcx0.product) ptEl.value = dcx0.product;
+          else { var pf0 = fieldOf('fuProductType'); if (pf0) { pf0.style.display = ''; pf0.scrollIntoView({ behavior: 'smooth', block: 'center' }); } _toast('🛍 Choisissez le produit présenté', true); return; }
+        }
+      } catch (eP) { }
       // Téléphone + WhatsApp (et fondateur s'il est donné) obligatoires.
       try {
         var mx = extrasMissing();
@@ -3201,9 +3210,9 @@
         + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Quartier</label>'
         + '<select id="c27CxQ" style="width:100%;padding:11px;border-radius:10px;border:1px solid #D6D3D1;margin:5px 0 6px;font-size:14px" onchange="c27CxQChanged(this.value)">' + quartierOptions(city, cx.quartier) + '</select>'
         + '<div style="font-size:11.5px;color:#A8A29E;margin-bottom:14px">📍 = quartier géolocalisé : vos visites y seront contrôlées par GPS.</div>'
-        + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Produit présenté aujourd\'hui</label>'
+        + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Produit que je vends aujourd\'hui <span style="color:#B91C1C">*</span></label>'
         + '<select id="c27CxProd" style="width:100%;padding:11px;border-radius:10px;border:1px solid #D6D3D1;margin:5px 0 12px;font-size:14px"><option value="">— Choisir le produit —</option>'
-        + ['Nateiva School','Nateiva Learn','Marketplace','Conference','Build','Ambassadeur','Pack complet'].map(function (p) { return '<option value="' + _attr(p) + '"' + ((cx.product || 'Nateiva School') === p ? ' selected' : '') + '>' + _esc(p) + '</option>'; }).join('') + '</select>'
+        + ['Nateiva School','Nateiva Learn','Marketplace','Conference','Build','Ambassadeur','Pack complet'].map(function (p) { return '<option value="' + _attr(p) + '"' + (cx.product === p ? ' selected' : '') + '>' + _esc(p) + '</option>'; }).join('') + '</select>'
         + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Version</label>'
         + '<div class="c27-chips" id="c27CxVerBox" style="margin:5px 0 16px">' + ['Online', 'Offline'].map(function (v) { return '<button type="button" data-v="' + v + '" class="' + (cx.version === v ? 'on' : '') + '" onclick="c27CxVer(\'' + v + '\')">' + (v === 'Online' ? '🌐 Online' : '💾 Offline') + '</button>'; }).join('') + '</div><input type="hidden" id="c27CxVer" value="' + _attr(cx.version || '') + '">'
         + '<button onclick="c27CxSave()" style="width:100%;background:#1C1917;color:#F4EBD6;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer">Commencer ma journée</button>'
@@ -3235,6 +3244,7 @@
     var city = (document.getElementById('c27CxCity') || {}).value || '';
     var qSel = (document.getElementById('c27CxQ') || {}).value || '';
     var q = qSel === '__add__' ? '' : qSel;
+    if (!((document.getElementById('c27CxProd') || {}).value)) { _toast('Choisissez le produit que vous vendez aujourd\'hui', true); return; }
     if (!city || city === '__addcity__' || !q) { _toast('Choisissez la ville ET le quartier', true); return; }
     setDayCx(city, q, { product: (document.getElementById('c27CxProd') || {}).value || '', version: (document.getElementById('c27CxVer') || {}).value || '' });
     closeModal();
@@ -3306,7 +3316,8 @@
     } catch (e) { }
   }
   function maybeAskDayCx() {
-    if (!window.currentUser || _cxDismissed || getDayCx()) return;
+    var cx0 = getDayCx();
+    if (!window.currentUser || _cxDismissed || (cx0 && cx0.product)) return;
     if (document.getElementById('c27Modal') && document.getElementById('c27Modal').style.display === 'flex') return;
     window.c27OpenDayCx();
   }
@@ -4487,14 +4498,15 @@
     + '.c27-cb-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c27-cb-ic{font-size:12px;color:#B08D2F;flex:none;letter-spacing:2px}'
     + '.c27-combo-sheet{display:none;position:fixed;inset:0;z-index:100060}'
     + '.c27-cs-back{position:absolute;inset:0;background:rgba(28,25,23,.55);backdrop-filter:blur(2px)}'
-    + '.c27-cs-panel{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:560px;max-height:82vh;display:flex;flex-direction:column;background:#FFFDF8;border-radius:22px 22px 0 0;border-top:3px solid #B08D2F;box-shadow:0 -18px 50px rgba(0,0,0,.35);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}'
+    + '.c27-cs-panel{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:560px;max-height:85vh;box-sizing:border-box;background:#FFFDF8;border-radius:22px 22px 0 0;border-top:3px solid #B08D2F;box-shadow:0 -18px 50px rgba(0,0,0,.35);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}'
     + '@media(min-width:721px){.c27-cs-panel{bottom:auto;top:12vh;border-radius:20px;border:1.5px solid #B08D2F}}'
     + '.c27-cs-head{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 10px}'
     + '.c27-cs-title{font:800 12px/1 "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#7A5F1C}'
     + '.c27-cs-x{border:none;background:#F5F5F4;border-radius:999px;width:34px;height:34px;font-size:15px;cursor:pointer}'
     + '.c27-cs-q{width:100%;box-sizing:border-box;padding:13px 14px;border:1.5px solid #D6D3D1;border-radius:12px;font-size:16px;margin-bottom:8px;background:#fff}'
     + '.c27-cs-q:focus{outline:none;border-color:#B08D2F}'
-    + '.c27-cs-list{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}'
+    + '.c27-cs-list{overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:calc(85vh - 150px);min-height:120px;overscroll-behavior:contain}'
+    + '.c27-cs-row{display:block;color:#1C1917;background:#fff;opacity:1;visibility:visible}'
     + '.c27-cs-row{padding:13px 14px;border-radius:12px;font-size:15px;cursor:pointer;border-bottom:1px solid #F5F5F4}'
     + '.c27-cs-row small{display:block;color:#78716C;font-size:12px;margin-top:2px}'
     + '.c27-cs-row:hover,.c27-cs-row:active{background:#F7F1E3}'
@@ -4746,6 +4758,8 @@
   function enhanceForm2() {
     try {
       if (!document.getElementById('fuNotes')) return;
+      var pf = fieldOf('fuProductType');
+      if (pf) { var pl = pf.querySelector('label'); if (pl) pl.innerHTML = '🛍 Produit présenté <span style="color:#B91C1C">*</span> <span style="font-weight:500;color:#78716C;text-transform:none">(celui de ma journée — modifiable)</span>'; pf.removeAttribute('data-c27-adv'); pf.style.display = ''; }
       ensureTimeChips();
       ensurePhoneBlocks();
       ensureNextActionSelect();
