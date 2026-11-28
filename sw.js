@@ -7,12 +7,14 @@
    Jamais mis en cache : l'API (données), les autres sites (cartes, polices). */
 'use strict';
 const CACHE = 'nateiva-app-v1';
+const TILES = 'nateiva-tiles-v1';   // fonds de carte déjà vus (consultables hors-ligne)
+const TILES_MAX = 1500;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== CACHE && k !== TILES).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -36,10 +38,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;                 // cartes, polices, API externe
+  // Fonds de carte OpenStreetMap : on garde les tuiles déjà affichées pour que
+  // la carte des zones visitées reste lisible sans réseau.
+  if (/(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) { event.respondWith(tile(req)); return; }
+  if (url.origin !== self.location.origin) return;                 // polices, API externe
   if (/^\/(api|napi)\b/.test(url.pathname) || url.pathname === '/sw.js') return;
   const isNav = req.mode === 'navigate';
-  if (!isNav && !/\.(js|css|png|jpg|jpeg|svg|webp|ico|json|woff2?)$/.test(url.pathname)) return;
+  if (!isNav && !/\.(js|css|png|jpg|jpeg|svg|webp|ico|json|webmanifest|woff2?)$/.test(url.pathname)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
@@ -65,3 +70,21 @@ self.addEventListener('fetch', (event) => {
     return res || new Response('Hors ligne — reconnectez-vous puis réessayez.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   })());
 });
+
+async function tile(req) {
+  const cache = await caches.open(TILES);
+  const key = new Request(req.url.replace(/\/\/[abc]\.tile\./, '//tile.'));
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res && (res.ok || res.type === 'opaque')) {
+      await cache.put(key, res.clone());
+      const keys = await cache.keys();
+      if (keys.length > TILES_MAX) await Promise.all(keys.slice(0, keys.length - TILES_MAX).map((k) => cache.delete(k)));
+    }
+    return res;
+  } catch (e) {
+    return hit || new Response('', { status: 504 });
+  }
+}

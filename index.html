@@ -1,8 +1,16 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1C1917">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NATEIVA">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <title>Nateiva Sales Analytic</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3512,7 +3520,7 @@ button,select,input,textarea{outline:none}
       <h1>Nateiva Sales <span class="accent">Analytic</span></h1>
     </div>
     <div class="meta-block">
-      <span class="meta-pill red">v12.21 · 📍 Villes & quartiers préchargés · ➕ ajout partagé avec toute l'équipe · 🗑 suppression par les responsables</span>
+      <span class="meta-pill red">v12.22 · 🔍 recherche dans toutes les listes · ⚡ saisie selon le canal · 📈 pipeline · 📲 installable & hors-ligne</span>
       <span class="meta-pill saffron" id="headerDate">12 JUIN 2026</span>
       <span class="meta-live">SYNCHRONISÉ TEMPS RÉEL</span>
     </div>
@@ -3522,25 +3530,15 @@ button,select,input,textarea{outline:none}
 
 <!-- MAIN NAVIGATION — 7 LOGICAL SECTIONS -->
 <nav class="nav-main">
-  <button class="nav-btn" data-pane="home">
-    <span class="nav-icon">🏠</span>
-    <span class="nav-label">Dashboard</span>
-    <span class="nav-desc">KPI & Progression</span>
-  </button>
-  <button class="nav-btn" data-pane="playbook">
-    <span class="nav-icon">🎯</span>
-    <span class="nav-label">Playbook</span>
-    <span class="nav-desc">Scripts & Closing</span>
-  </button>
-  <button class="nav-btn" data-pane="market">
-    <span class="nav-icon">🗺️</span>
-    <span class="nav-label">Marché</span>
-    <span class="nav-desc">Zones & Concurrents</span>
-  </button>
   <button class="nav-btn priority-workspace act" data-pane="suivi">
     <span class="nav-icon">📋</span>
     <span class="nav-label">Workspace</span>
     <span class="nav-desc">New Entry · Follow Up</span>
+  </button>
+  <button class="nav-btn" data-pane="home">
+    <span class="nav-icon">🏠</span>
+    <span class="nav-label">Dashboard</span>
+    <span class="nav-desc">KPI & Progression</span>
   </button>
   <button class="nav-btn" data-pane="c27">
     <span class="nav-icon">🚀</span>
@@ -3552,6 +3550,11 @@ button,select,input,textarea{outline:none}
     <span class="nav-label">Carte</span>
     <span class="nav-desc">Écoles & Terrain</span>
   </button>
+  <button class="nav-btn" data-pane="playbook">
+    <span class="nav-icon">🎯</span>
+    <span class="nav-label">Playbook</span>
+    <span class="nav-desc">Scripts & Closing</span>
+  </button>
   <button class="nav-btn" data-pane="activity">
     <span class="nav-icon">🗒️</span>
     <span class="nav-label">Activité</span>
@@ -3561,6 +3564,11 @@ button,select,input,textarea{outline:none}
     <span class="nav-icon">📊</span>
     <span class="nav-label">BI & KPI</span>
     <span class="nav-desc">Formules & Sources</span>
+  </button>
+  <button class="nav-btn" data-pane="market">
+    <span class="nav-icon">🗺️</span>
+    <span class="nav-label">Marché</span>
+    <span class="nav-desc">Zones & Concurrents</span>
   </button>
   <button class="nav-btn" data-pane="team">
     <span class="nav-icon">👥</span>
@@ -3582,14 +3590,14 @@ button,select,input,textarea{outline:none}
 <!-- BOTTOM TAB BAR (mobile only) — ALL tabs, horizontally scrollable -->
 <nav class="bottom-nav" id="bottomNav" aria-label="Navigation mobile">
   <div class="bottom-nav-inner">
-    <button class="bottom-tab" data-pane="home"><span class="bt-icon">🏠</span><span class="bt-label">Dashboard</span></button>
-    <button class="bottom-tab" data-pane="playbook"><span class="bt-icon">🎯</span><span class="bt-label">Playbook</span></button>
-    <button class="bottom-tab" data-pane="market"><span class="bt-icon">🗺️</span><span class="bt-label">Marché</span></button>
     <button class="bottom-tab act" data-pane="suivi"><span class="bt-icon">📋</span><span class="bt-label">Workspace</span></button>
+    <button class="bottom-tab" data-pane="home"><span class="bt-icon">🏠</span><span class="bt-label">Dashboard</span></button>
     <button class="bottom-tab" data-pane="c27"><span class="bt-icon">🚀</span><span class="bt-label">2027</span></button>
     <button class="bottom-tab" id="c27MapTabBtn" data-pane="carte"><span class="bt-icon">🗺</span><span class="bt-label">Carte</span></button>
+    <button class="bottom-tab" data-pane="playbook"><span class="bt-icon">🎯</span><span class="bt-label">Playbook</span></button>
     <button class="bottom-tab" data-pane="activity"><span class="bt-icon">🗒️</span><span class="bt-label">Activité</span></button>
     <button class="bottom-tab" data-pane="metrics"><span class="bt-icon">📊</span><span class="bt-label">BI</span></button>
+    <button class="bottom-tab" data-pane="market"><span class="bt-icon">🗺️</span><span class="bt-label">Marché</span></button>
     <button class="bottom-tab" data-pane="team"><span class="bt-icon">👥</span><span class="bt-label">Équipe</span></button>
     <button class="bottom-tab" data-pane="intel"><span class="bt-icon">🧠</span><span class="bt-label">NLP</span></button>
     <button class="bottom-tab" data-pane="glossary"><span class="bt-icon">📖</span><span class="bt-label">Glossaire</span></button>
@@ -10903,6 +10911,19 @@ function normalizePermissions(user) {
   }
   if (!panes.length) panes = ['home'];
   if (panes.indexOf('home') === -1) panes.unshift('home');
+  // Onglets de travail, dans cet ordre : Workspace, Dashboard, 2027, Carte,
+  // Playbook, Activité, BI. Les autres onglets (Marché, Équipe, NLP,
+  // Glossaire) sont réservés au Super Admin et aux Sub Admins.
+  var CORE_PANES = ['suivi', 'home', 'c27', 'carte', 'playbook', 'activity', 'metrics'];
+  if (!isSuperAdmin(user) && !isSubAdmin(user)) {
+    var hadCustom = !!(stored && stored.length);
+    panes = hadCustom ? panes.filter(function(k) { return CORE_PANES.indexOf(k) > -1; }) : CORE_PANES.slice();
+    ['suivi', 'home', 'c27', 'carte'].forEach(function(k) { if (panes.indexOf(k) === -1) panes.push(k); });
+  }
+  panes = panes.slice().sort(function(a, b) {
+    var ia = CORE_PANES.indexOf(a), ib = CORE_PANES.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
   return {
     panes: Array.from(new Set(panes)),
     dataScope: defaults.dataScope,
@@ -15874,6 +15895,6 @@ setInterval(updateVercelToolbarVisibility, 60000);
 })();
 </script>
 <script src="nateiva-geo.generated.js?v=ref"></script>
-<script src="nateiva-2027.js?v=20261128-1"></script>
+<script src="nateiva-2027.js?v=20261128-2"></script>
 </body>
 </html>

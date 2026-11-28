@@ -141,6 +141,7 @@
       var cxM = getDayCx();
       if (cxM && !editableExisting) { meta.dayCity = cxM.city; meta.dayQuartier = cxM.quartier; }
       applySignMeta(meta, editableExisting);
+      applyExtrasMeta(meta, editableExisting);
     } catch (eR) { }
     try {
       if (editableExisting && typeof splitFollowupNotes === 'function') {
@@ -839,6 +840,7 @@
     if (myDay) h += '<div style="margin:-6px 0 14px">' + dayTypeChip(myDay) + '</div>';
     h += '<div class="c27-tabs">'
       + tabBtn('list', '📞 Liste prioritaire', tab)
+      + tabBtn('pipe', '📈 Pipeline', tab)
       + tabBtn('signed', '🏆 Signées', tab)
       + tabBtn('claims', '👑 Attributions & demandes', tab)
       + (admin ? tabBtn('team', '👥 Mon équipe', tab) : '')
@@ -851,6 +853,7 @@
     if (tab === 'map') tab = 'list'; // la carte est désormais sa propre page 🗺
     if (tab === 'list') h += renderPriorityTab(priority, admin);
     else if (tab === 'signed') h += renderSignedTab();
+    else if (tab === 'pipe') h += renderPipelineTab();
     else if (tab === 'claims') h += renderClaimsTab(myClaims, superA, admin);
     else if (tab === 'team') h += renderTeamTab();
     else if (tab === 'plan') h += renderPlanningTab();
@@ -1834,17 +1837,20 @@
     tryEndpoint(0);
   };
 
-  var _dirLoading = false;
+  var _dirLoading = false, _dirWaiters = [];
   function ensureDirectory(cb) {
     // Le répertoire (~4 000 écoles) n'est plus chargé au démarrage de l'app
     // mais à la première ouverture de la carte : démarrage bien plus rapide.
     if (Array.isArray(window.NATEIVA_DIRECTORY)) return cb();
+    _dirWaiters.push(cb);
     if (_dirLoading) return;
     _dirLoading = true;
+    function done() { _dirLoading = false; var w = _dirWaiters.splice(0); w.forEach(function (f) { try { f(); } catch (e) { } }); }
     var sc = document.createElement('script');
-    sc.src = 'nateiva-schools-directory.generated.js?v=' + (Date.now() - Date.now() % 3600000); // cache 1 h
-    sc.onload = function () { _dirLoading = false; cb(); };
-    sc.onerror = function () { _dirLoading = false; window.NATEIVA_DIRECTORY = window.NATEIVA_DIRECTORY || []; cb(); };
+    // adresse fixe : gardé sur le téléphone (hors-ligne), revérifié en arrière-plan
+    sc.src = 'nateiva-schools-directory.generated.js?v=ref';
+    sc.onload = done;
+    sc.onerror = function () { window.NATEIVA_DIRECTORY = window.NATEIVA_DIRECTORY || []; done(); };
     document.head.appendChild(sc);
   }
   function entryIsNew(d) {
@@ -2574,6 +2580,15 @@
           return;
         }
       } catch (e2) { }
+      // Téléphone + WhatsApp (et fondateur s'il est donné) obligatoires.
+      try {
+        var mx = extrasMissing();
+        if (mx) {
+          var ex = document.getElementById(mx.el); if (ex) { var fx0 = ex.closest ? (ex.closest('.form-field') || ex) : ex; fx0.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+          _toast(mx.msg, true);
+          return;
+        }
+      } catch (eX) { }
       // Signature : infos obligatoires quand le statut est 🟢 Converti.
       try {
         ensureSignBlock();
@@ -2746,7 +2761,7 @@
   // « Détails complémentaires » et reste facultatif. Les admins gardent le
   // formulaire complet par défaut ; chacun peut basculer.
   var FORM_MODE_LS = 'nateiva_c27_form_mode'; // 'simple' | 'full' | '' (auto)
-  var SIMPLE_HIDE_IDS = ['fuBudgetTiming', 'fuCallDuration', 'fuCallRating', 'fuCallStart', 'fuCampusCount', 'fuCategory', 'fuCurrentSystem', 'fuDaysToAnswer', 'fuDecisionMaker', 'fuDecisionReach', 'fuDeliveryMode', 'fuDepositor', 'fuDepotDate', 'fuDepotLocation', 'fuFollowedUpBy', 'fuInternetQuality', 'fuPowerQuality', 'fuPreferredChannel', 'fuProductType', 'fuProspectionYear', 'fuRecordedAt', 'fuRequestedModules', 'fuResponseDate', 'fuResponseReceived', 'fuSecondCall', 'fuSector', 'fuSupportRequest', 'fuTimesCalled', 'fuToSuperior', 'fuWhatsappDocs'];
+  var SIMPLE_HIDE_IDS = ['fuBudgetTiming', 'fuCallRating', 'fuCallStart', 'fuCampusCount', 'fuCategory', 'fuCurrentSystem', 'fuDaysToAnswer', 'fuDecisionMaker', 'fuDecisionReach', 'fuDeliveryMode', 'fuDepositor', 'fuDepotDate', 'fuDepotLocation', 'fuFollowedUpBy', 'fuInternetQuality', 'fuPowerQuality', 'fuPreferredChannel', 'fuProspectionYear', 'fuRecordedAt', 'fuRequestedModules', 'fuResponseDate', 'fuResponseReceived', 'fuSecondCall', 'fuSector', 'fuSupportRequest', 'fuTimesCalled', 'fuToSuperior', 'fuWhatsappDocs'];
 
   function formModeActive() {
     var stored = lsGet(FORM_MODE_LS, '');
@@ -2774,7 +2789,7 @@
         if (field.closest && field.closest('#fuLetterEmailFields')) return;
         // Champs retirés définitivement (v12.18) : jamais réaffichés.
         if (field.getAttribute('data-c27-removed') === '1' || HARD_HIDE_IDS.indexOf(id) > -1) { field.style.display = 'none'; return; }
-        field.style.display = simple ? 'none' : '';
+        field.style.display = (simple || field.getAttribute('data-c27-ch') === 'off') ? 'none' : '';
         if (simple) hidden++;
         field.setAttribute('data-c27-adv', '1');
       });
@@ -2795,6 +2810,7 @@
           ? '➕ Détails complémentaires (' + hidden + ' champs facultatifs — appareil, budget, courrier…)'
           : '➖ Revenir au mode simple (saisie rapide terrain)';
       }
+      applyChannelLayout();
     } catch (e) { }
   }
 
@@ -3127,8 +3143,10 @@
     var cx = lsGet(dayKey(), null);
     return (cx && cx.date === todayStr()) ? cx : null;
   }
-  function setDayCx(city, quartier) {
-    lsSet(dayKey(), { date: todayStr(), city: geoKey(city), quartier: geoKey(quartier) });
+  function setDayCx(city, quartier, extra) {
+    var prev = getDayCx() || {};
+    extra = extra || {};
+    lsSet(dayKey(), { date: todayStr(), city: geoKey(city), quartier: geoKey(quartier), product: extra.product != null ? extra.product : (prev.product || ''), version: extra.version != null ? extra.version : (prev.version || '') });
     renderDayPill();
     applyDayCxToForm(true);
   }
@@ -3182,13 +3200,23 @@
         + '<select id="c27CxCity" style="width:100%;padding:11px;border-radius:10px;border:1px solid #D6D3D1;margin:5px 0 12px;font-size:14px" onchange="c27CxCityChanged(this.value)">' + cityOptionsForUser(city) + '</select>'
         + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Quartier</label>'
         + '<select id="c27CxQ" style="width:100%;padding:11px;border-radius:10px;border:1px solid #D6D3D1;margin:5px 0 6px;font-size:14px" onchange="c27CxQChanged(this.value)">' + quartierOptions(city, cx.quartier) + '</select>'
-        + '<div style="font-size:11.5px;color:#A8A29E;margin-bottom:16px">📍 = quartier géolocalisé : vos visites y seront contrôlées par GPS.</div>'
+        + '<div style="font-size:11.5px;color:#A8A29E;margin-bottom:14px">📍 = quartier géolocalisé : vos visites y seront contrôlées par GPS.</div>'
+        + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Produit présenté aujourd\'hui</label>'
+        + '<select id="c27CxProd" style="width:100%;padding:11px;border-radius:10px;border:1px solid #D6D3D1;margin:5px 0 12px;font-size:14px"><option value="">— Choisir le produit —</option>'
+        + ['Nateiva School','Nateiva Learn','Marketplace','Conference','Build','Ambassadeur','Pack complet'].map(function (p) { return '<option value="' + _attr(p) + '"' + ((cx.product || 'Nateiva School') === p ? ' selected' : '') + '>' + _esc(p) + '</option>'; }).join('') + '</select>'
+        + '<label style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#57534E">Version</label>'
+        + '<div class="c27-chips" id="c27CxVerBox" style="margin:5px 0 16px">' + ['Online', 'Offline'].map(function (v) { return '<button type="button" data-v="' + v + '" class="' + (cx.version === v ? 'on' : '') + '" onclick="c27CxVer(\'' + v + '\')">' + (v === 'Online' ? '🌐 Online' : '💾 Offline') + '</button>'; }).join('') + '</div><input type="hidden" id="c27CxVer" value="' + _attr(cx.version || '') + '">'
         + '<button onclick="c27CxSave()" style="width:100%;background:#1C1917;color:#F4EBD6;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer">Commencer ma journée</button>'
         + '<div style="display:flex;justify-content:space-between;margin-top:12px;font-size:12.5px">'
         + '<a href="javascript:void(0)" onclick="c27OpenProfile()" style="color:#7A5F1C;font-weight:700">⚙️ Mes provinces & villes</a>'
         + '<a href="javascript:void(0)" onclick="c27CloseModal()" style="color:#78716C">Plus tard</a></div>';
       modalShell(h);
     });
+  };
+  window.c27CxVer = function (v) {
+    var h = document.getElementById('c27CxVer'); if (!h) return;
+    h.value = h.value === v ? '' : v;
+    Array.prototype.forEach.call(document.querySelectorAll('#c27CxVerBox button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === h.value); });
   };
   window.c27CxQChanged = function (v) {
     if (v !== '__add__') return;
@@ -3208,9 +3236,11 @@
     var qSel = (document.getElementById('c27CxQ') || {}).value || '';
     var q = qSel === '__add__' ? '' : qSel;
     if (!city || city === '__addcity__' || !q) { _toast('Choisissez la ville ET le quartier', true); return; }
-    setDayCx(city, q);
+    setDayCx(city, q, { product: (document.getElementById('c27CxProd') || {}).value || '', version: (document.getElementById('c27CxVer') || {}).value || '' });
     closeModal();
-    _toast('📍 Journée : ' + (geoCity(city) ? geoCity(city).name : city) + ' · ' + geoKey(q));
+    gpsWarm(15);
+    var pr = (document.getElementById('c27CxProd') || {}).value;
+    _toast('📍 Journée : ' + (geoCity(city) ? geoCity(city).name : city) + ' · ' + geoKey(q) + (pr ? ' · ' + pr : ''));
   };
 
   window.c27OpenProfile = function () {
@@ -3283,7 +3313,7 @@
 
   // 15d. Formulaire de saisie : champs retirés, note de localisation, rôle et
   //      remarque en listes, quartier en liste, ville/quartier du jour auto.
-  var HARD_HIDE_IDS = ['fuInternetQuality', 'fuPowerQuality', 'fuCampusCount', 'fuRequestedModules', 'fuSupportRequest'];
+  var HARD_HIDE_IDS = ['fuInternetQuality', 'fuPowerQuality', 'fuCampusCount', 'fuRequestedModules', 'fuSupportRequest', 'fuSector'];
   var ROLES = ['DIRECTEUR (TRICE)', 'FONDATEUR / PROMOTEUR', 'PRINCIPAL', 'PROVISEUR', 'VICE DIRECTEUR', 'VICE PRINCIPAL', 'CENSEUR', 'PREFET DES ETUDES', 'DIRECTEUR DES ETUDES', 'SURVEILLANT GENERAL', 'SECRETAIRE', 'ECONOME / INTENDANT', 'COMPTABLE', 'INFORMATICIEN', 'ENSEIGNANT(E)', 'PDG', 'RECTEUR', 'VICE-RECTEUR', 'DOYEN', 'CHEF DE DEPARTEMENT', 'PRESIDENT APEE'];
   // Remarques prédéfinies : thèmes les plus fréquents des remarques, commentaires
   // et résumés d'appels historiques (392 textes analysés, 78 % couverts),
@@ -3389,8 +3419,10 @@
       ensurePhotoField();
       // f2) bloc Signature (visible quand le statut est 🟢 Converti)
       ensureSignBlock();
-      // g) ville + quartier du jour appliqués aux nouvelles saisies
+      // g) ville + quartier (+ produit) du jour appliqués aux nouvelles saisies
       applyDayCxToForm(false);
+      // h) canal, téléphone/WhatsApp, fondateur, temps passé, prochaine action, GPS
+      enhanceForm2();
     } catch (e) { }
   }
 
@@ -3436,6 +3468,11 @@
       var isNewSchool = !school || !school.value || school.value === '__other__';
       if (city && (force || isNewSchool)) { ensureCityOption(city); city.value = cx.city; }
       if (q && (force || isNewSchool || !q.value)) q.value = cx.quartier;
+      // produit (et version) de la journée pré-sélectionnés ; modifiables dans la saisie
+      var pt = document.getElementById('fuProductType');
+      if (pt && cx.product && (force || isNewSchool || !pt.value)) pt.value = cx.product;
+      var am = document.getElementById('fuAppMode');
+      if (am && cx.version && (force || !am.value)) am.value = cx.version;
     } catch (e) { }
   }
 
@@ -4147,7 +4184,8 @@
       h += '<button onclick="c27AddPlaceSave(\'' + kind + '\',' + jsArg(geoKey(cityKey)) + ')" style="width:100%;background:#1C1917;color:#F4EBD6;border:none;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer">✓ Ajouter pour toute l\'équipe</button>'
         + '<div style="text-align:right;margin-top:10px"><a href="javascript:void(0)" onclick="c27AddPlaceCancel()" style="color:#78716C;font-size:12.5px">Annuler</a></div>';
       modalShell(h);
-      setTimeout(function () { var i = document.getElementById('c27PlName'); if (i) i.focus(); }, 50);
+      var typed = takeTyped();
+      setTimeout(function () { var i = document.getElementById('c27PlName'); if (i) { if (typed) i.value = typed; i.focus(); } }, 50);
     });
   };
   window.c27AddPlaceCancel = function () { closeModal(); var cb = _addPlaceCb; _addPlaceCb = null; if (cb) cb(''); };
@@ -4240,13 +4278,780 @@
   }
   window.confirmDel = function (name) { return window.confirm ? window.confirm('Supprimer « ' + name + ' » et ses quartiers pour toute l\'équipe ?') : true; };
 
+  /* ======================= 19. LISTES AVEC RECHERCHE (TOUTES) ============= */
+  // Chaque liste déroulante devient un bouton : en le touchant, une feuille
+  // s'ouvre avec une barre de recherche (sans accents, tolérante) et de
+  // grandes lignes faciles à toucher. Le <select> d'origine reste la source
+  // de vérité (valeur + événement « change »), donc rien ne casse ailleurs.
+  var COMBO_MAX_ROWS = 150;
+  function nrm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function comboEligible(sel) {
+    if (!sel || sel.tagName !== 'SELECT' || sel.multiple || (sel.size && sel.size > 1)) return false;
+    if (sel.__c27Combo || sel.classList.contains('c27-native') || sel.closest('.c27-combo-sheet,.leaflet-container')) return false;
+    return true;
+  }
+  function selText(sel) {
+    var o = sel.options[sel.selectedIndex];
+    return o ? o.textContent.trim() : '';
+  }
+  function syncCombo(sel) {
+    var b = sel.__c27Combo;
+    if (!b) return;
+    var hiddenByCode = sel.style.display === 'none' && !sel.classList.contains('c27-combo-src');
+    var t = selText(sel) || '—';
+    var empty = !sel.value;
+    if (b.__t !== t || b.__e !== empty) {
+      b.__t = t; b.__e = empty;
+      b.querySelector('.c27-cb-txt').textContent = t;
+      b.classList.toggle('is-empty', empty);
+    }
+    var dis = !!sel.disabled;
+    if (b.disabled !== dis) b.disabled = dis;
+    var hide = hiddenByCode || sel.__c27Hidden;
+    b.style.display = hide ? 'none' : '';
+  }
+  function enhanceSelect(sel) {
+    if (!comboEligible(sel)) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'c27-combo';
+    b.innerHTML = '<span class="c27-cb-txt"></span><span class="c27-cb-ic">🔍▾</span>';
+    // les styles de largeur/marge posés sur le select sont repris par le bouton
+    if (sel.style.width) b.style.width = sel.style.width;
+    if (sel.style.marginBottom) b.style.marginBottom = sel.style.marginBottom;
+    if (sel.style.marginTop) b.style.marginTop = sel.style.marginTop;
+    if (sel.style.margin) b.style.margin = sel.style.margin;
+    b.addEventListener('click', function (e) { e.preventDefault(); openComboSheet(sel); });
+    sel.parentNode.insertBefore(b, sel.nextSibling);
+    sel.classList.add('c27-combo-src');
+    sel.__c27Combo = b;
+    sel.addEventListener('change', function () { syncCombo(sel); });
+    syncCombo(sel);
+  }
+  function enhanceAllSelects(root) {
+    try { Array.prototype.forEach.call((root || document).querySelectorAll('select'), enhanceSelect); } catch (e) { }
+  }
+  var _comboObs = null, _comboTimer = null;
+  function startComboWatcher() {
+    if (_comboObs || typeof MutationObserver === 'undefined') return;
+    _comboObs = new MutationObserver(function () {
+      if (_comboTimer) return;
+      _comboTimer = setTimeout(function () { _comboTimer = null; enhanceAllSelects(document); }, 120);
+    });
+    _comboObs.observe(document.body, { childList: true, subtree: true });
+    // les valeurs posées par le code (sans événement) sont reflétées en continu
+    setInterval(function () {
+      if (document.hidden) return;
+      Array.prototype.forEach.call(document.querySelectorAll('select.c27-combo-src'), syncCombo);
+    }, 700);
+    enhanceAllSelects(document);
+  }
+
+  // --- feuille de recherche ---
+  var _sheetSel = null;
+  function openComboSheet(sel) {
+    _sheetSel = sel;
+    // certains selects se remplissent à l'ouverture (ex. quartiers de la ville)
+    try { sel.dispatchEvent(new Event('focus')); sel.dispatchEvent(new Event('mousedown')); } catch (e) { }
+    var ov = document.getElementById('c27ComboSheet');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'c27ComboSheet';
+      ov.className = 'c27-combo-sheet';
+      ov.innerHTML = '<div class="c27-cs-back" onclick="c27ComboClose()"></div><div class="c27-cs-panel" role="dialog" aria-modal="true">'
+        + '<div class="c27-cs-head"><div class="c27-cs-title"></div><button type="button" class="c27-cs-x" onclick="c27ComboClose()" aria-label="Fermer">✕</button></div>'
+        + '<input type="search" class="c27-cs-q" placeholder="🔍 Tapez pour chercher…" autocomplete="off" autocorrect="off" spellcheck="false">'
+        + '<div class="c27-cs-list"></div></div>';
+      document.body.appendChild(ov);
+      var q = ov.querySelector('.c27-cs-q');
+      q.addEventListener('input', function () { renderComboList(q.value); });
+      q.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); var first = ov.querySelector('.c27-cs-row'); if (first) first.click(); }
+        if (e.key === 'Escape') window.c27ComboClose();
+      });
+    }
+    var lab = '';
+    try { var f = sel.closest('.form-field'); var l = f && f.querySelector('label'); lab = l ? l.textContent.trim() : ''; } catch (e) { }
+    ov.querySelector('.c27-cs-title').textContent = lab || 'Choisir';
+    var qEl = ov.querySelector('.c27-cs-q');
+    qEl.value = '';
+    var n = sel.options.length;
+    qEl.style.display = n > 7 || sel.id === 'fuSchool' || /Quartier|Next|Sel$/.test(sel.id) ? '' : 'none';
+    ov.style.display = 'block';
+    document.documentElement.classList.add('c27-noscroll');
+    renderComboList('');
+    if (sel.id === 'fuSchool') ensureDirectory(function () { if (_sheetSel === sel) renderComboList(qEl.value); });
+    if (qEl.style.display !== 'none' && !('ontouchstart' in window && n < 25)) setTimeout(function () { try { qEl.focus(); } catch (e) { } }, 60);
+  }
+  window.c27ComboClose = function () {
+    var ov = document.getElementById('c27ComboSheet');
+    if (ov) ov.style.display = 'none';
+    document.documentElement.classList.remove('c27-noscroll');
+    _sheetSel = null;
+  };
+  function rowHtml(i, label, cls, sub) {
+    return '<div class="c27-cs-row ' + (cls || '') + '" data-i="' + _attr(i) + '">' + _esc(label) + (sub ? '<small>' + _esc(sub) + '</small>' : '') + '</div>';
+  }
+  function renderComboList(query) {
+    var sel = _sheetSel, ov = document.getElementById('c27ComboSheet');
+    if (!sel || !ov) return;
+    var list = ov.querySelector('.c27-cs-list');
+    var q = nrm(query), words = q ? q.split(' ') : [];
+    var h = '', shown = 0, exact = false, lastGroup = null, total = 0, addIdx = -1;
+    Array.prototype.forEach.call(sel.options, function (o, i) {
+      if (o.hidden || (o.disabled && o.value !== '')) return;
+      if (o.value === '__add__' || o.value === '__addcity__') { addIdx = i; return; }
+      if (o.value === '' && q) return;
+      var t = nrm(o.textContent);
+      if (words.length && !words.every(function (w) { return t.indexOf(w) > -1; })) return;
+      total++;
+      if (q && (t === q || nrm(o.value) === q)) exact = true;
+      if (shown >= COMBO_MAX_ROWS) return;
+      var g = o.parentNode && o.parentNode.tagName === 'OPTGROUP' ? o.parentNode.label : '';
+      if (g !== lastGroup) { if (g) h += '<div class="c27-cs-grp">' + _esc(g) + '</div>'; lastGroup = g; }
+      h += rowHtml(i, o.textContent.trim() || '—', (i === sel.selectedIndex ? 'is-on' : '') + (o.value === '' ? ' is-ph' : '') + (o.value === '__other__' || o.value === '__autre__' ? ' is-add' : ''));
+      shown++;
+    });
+    if (total > shown) h += '<div class="c27-cs-more">… ' + (total - shown) + ' autres — tapez pour affiner</div>';
+    // écoles du répertoire (trouvées en ligne) pour le champ École
+    if (sel.id === 'fuSchool' && q.length >= 2 && Array.isArray(window.NATEIVA_DIRECTORY)) {
+      var have = {};
+      Array.prototype.forEach.call(sel.options, function (o) { have[nrm(o.value)] = 1; });
+      var hits = [];
+      for (var k = 0; k < window.NATEIVA_DIRECTORY.length && hits.length < 15; k++) {
+        var d = window.NATEIVA_DIRECTORY[k], dn = nrm(d.name);
+        if (have[dn]) continue;
+        if (words.every(function (w) { return dn.indexOf(w) > -1 || nrm(d.city).indexOf(w) > -1; })) hits.push(k);
+      }
+      if (hits.length) {
+        h += '<div class="c27-cs-grp">🌐 Écoles trouvées en ligne (répertoire)</div>';
+        hits.forEach(function (k) { var d = window.NATEIVA_DIRECTORY[k]; h += rowHtml('dir:' + k, d.name, 'is-dir', [d.kind, d.quartier, d.city].filter(Boolean).join(' · ')); });
+      }
+    }
+    if (q && !exact) {
+      if (sel.id === 'fuSchool') h += rowHtml('new:', '➕ Nouvelle école / organisation : « ' + query.trim() + ' »', 'is-add');
+      else if (addIdx > -1) h += rowHtml('typed:' + addIdx, '➕ Ajouter « ' + query.trim() + ' »', 'is-add');
+      else if (sel.querySelector('option[value="__autre__"]')) h += rowHtml('autre:', '✏️ Saisir « ' + query.trim() + ' »', 'is-add');
+    }
+    if (addIdx > -1) h += rowHtml(addIdx, sel.options[addIdx].textContent.trim(), 'is-add');
+    if (!h) h = '<div class="c27-cs-more">Aucun résultat.</div>';
+    list.innerHTML = h;
+    Array.prototype.forEach.call(list.querySelectorAll('.c27-cs-row'), function (r) {
+      r.addEventListener('click', function () { pickComboRow(sel, r.getAttribute('data-i'), (ov.querySelector('.c27-cs-q').value || '').trim()); });
+    });
+  }
+  function setSelect(sel, v) {
+    sel.value = v;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    syncCombo(sel);
+  }
+  function setInput(id, v) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function pickComboRow(sel, key, typed) {
+    window.c27ComboClose();
+    if (/^dir:/.test(key) || key === 'new:') {
+      var d = /^dir:/.test(key) ? window.NATEIVA_DIRECTORY[Number(key.slice(4))] : { name: typed };
+      setSelect(sel, '__other__');
+      setTimeout(function () {
+        setInput('fuSchoolCustom', d.name);
+        var c = document.getElementById('fuCity');
+        if (d.city && c) { ensureCityOption(c); if (Array.prototype.some.call(c.options, function (o) { return geoKey(o.value) === geoKey(d.city); })) { c.value = Array.prototype.filter.call(c.options, function (o) { return geoKey(o.value) === geoKey(d.city); })[0].value; c.dispatchEvent(new Event('change', { bubbles: true })); } }
+        if (d.quartier) setInput('fuQuartier', geoKey(d.quartier));
+        if (d.phone) { var ph = document.getElementById('fuPhone'); if (ph && !ph.value) setInput('fuPhone', d.phone); }
+        var wrap = document.getElementById('fuSchoolCustomWrap'); if (wrap) wrap.style.display = '';
+      }, 30);
+      return;
+    }
+    if (/^typed:/.test(key)) { window.__c27ComboTyped = typed; setSelect(sel, sel.options[Number(key.slice(6))].value); return; }
+    if (key === 'autre:') {
+      setSelect(sel, '__autre__');
+      var inp = sel.parentNode && sel.parentNode.querySelector('input[type=text],input:not([type])');
+      if (inp) { inp.value = typed; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    var o = sel.options[Number(key)];
+    if (o) setSelect(sel, o.value);
+  }
+  // Texte tapé dans la recherche, repris par les fenêtres d'ajout (une fois).
+  function takeTyped() { var t = window.__c27ComboTyped || ''; window.__c27ComboTyped = ''; return t; }
+
+  var COMBO_CSS = ''
+    + 'select.c27-combo-src{display:none!important}'
+    + '.c27-combo{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;padding:11px 14px;border:1.5px solid #D6D3D1;border-radius:12px;background:#fff;color:#1C1917;font:600 15px/1.3 "DM Sans",sans-serif;text-align:left;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.03)}'
+    + '.c27-combo:hover{border-color:#B08D2F}.c27-combo:focus{outline:none;border-color:#B08D2F;box-shadow:0 0 0 3px rgba(176,141,47,.18)}'
+    + '.c27-combo.is-empty .c27-cb-txt{color:#A8A29E;font-weight:500}.c27-combo:disabled{opacity:.55}'
+    + '.c27-cb-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c27-cb-ic{font-size:12px;color:#B08D2F;flex:none;letter-spacing:2px}'
+    + '.c27-combo-sheet{display:none;position:fixed;inset:0;z-index:100060}'
+    + '.c27-cs-back{position:absolute;inset:0;background:rgba(28,25,23,.55);backdrop-filter:blur(2px)}'
+    + '.c27-cs-panel{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:560px;max-height:82vh;display:flex;flex-direction:column;background:#FFFDF8;border-radius:22px 22px 0 0;border-top:3px solid #B08D2F;box-shadow:0 -18px 50px rgba(0,0,0,.35);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}'
+    + '@media(min-width:721px){.c27-cs-panel{bottom:auto;top:12vh;border-radius:20px;border:1.5px solid #B08D2F}}'
+    + '.c27-cs-head{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 10px}'
+    + '.c27-cs-title{font:800 12px/1 "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#7A5F1C}'
+    + '.c27-cs-x{border:none;background:#F5F5F4;border-radius:999px;width:34px;height:34px;font-size:15px;cursor:pointer}'
+    + '.c27-cs-q{width:100%;box-sizing:border-box;padding:13px 14px;border:1.5px solid #D6D3D1;border-radius:12px;font-size:16px;margin-bottom:8px;background:#fff}'
+    + '.c27-cs-q:focus{outline:none;border-color:#B08D2F}'
+    + '.c27-cs-list{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}'
+    + '.c27-cs-row{padding:13px 14px;border-radius:12px;font-size:15px;cursor:pointer;border-bottom:1px solid #F5F5F4}'
+    + '.c27-cs-row small{display:block;color:#78716C;font-size:12px;margin-top:2px}'
+    + '.c27-cs-row:hover,.c27-cs-row:active{background:#F7F1E3}'
+    + '.c27-cs-row.is-on{background:#1C1917;color:#F4EBD6;font-weight:700}.c27-cs-row.is-on small{color:#D6C9A8}'
+    + '.c27-cs-row.is-ph{color:#A8A29E}.c27-cs-row.is-add{color:#7A5F1C;font-weight:800}.c27-cs-row.is-dir{border-left:3px solid #EAB308}'
+    + '.c27-cs-grp{font:800 10.5px/1 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#B08D2F;padding:14px 8px 6px}'
+    + '.c27-cs-more{padding:12px;color:#A8A29E;font-size:13px;text-align:center}'
+    + 'html.c27-noscroll,html.c27-noscroll body{overflow:hidden}';
+  /* ======================= 20. SAISIE RAPIDE : CANAL, TÉLÉPHONE, ACTIONS ===== */
+  // 20a. Champs selon le canal choisi en haut du formulaire : seuls les champs
+  //      qui concernent ce canal apparaissent.
+  var CHANNEL_ONLY = {
+    fuCallStart: ['CALL'], fuCallRating: ['CALL'], fuTimesCalled: ['CALL'], fuSecondCall: ['CALL'],
+    fuWhatsappDocs: ['CALL', 'WHATSAPP'], fuVisitFlag: ['CALL', 'WHATSAPP', 'SMS'],
+    fuCallDuration: ['VISIT', 'PROSPECTION'], fuCost: ['VISIT', 'PROSPECTION', 'LETTER']
+  };
+  // champs du canal toujours visibles (même en mode simple) quand le canal correspond
+  var CHANNEL_FORCE = { fuTimesCalled: 1, fuSecondCall: 1, fuWhatsappDocs: 1, fuCallDuration: 1, fuVisitFlag: 1 };
+  var PHONE_REQUIRED = { CALL: 1, WHATSAPP: 1, SMS: 1, VISIT: 1, PROSPECTION: 1 };
+  var REMOTE_ONLY_OUTCOMES = ['Aucune réponse/Ligne occupée', 'Numéro injoignable / erreur', 'Pas joignable'];
+  function curChannel() { return (document.getElementById('fuType') || {}).value || 'CALL'; }
+  function applyChannelLayout() {
+    try {
+      var t = curChannel(), simple = formModeActive() === 'simple';
+      Object.keys(CHANNEL_ONLY).forEach(function (id) {
+        var f = fieldOf(id); if (!f) return;
+        var on = CHANNEL_ONLY[id].indexOf(t) > -1;
+        if (!on) { f.setAttribute('data-c27-ch', 'off'); f.style.display = 'none'; return; }
+        f.removeAttribute('data-c27-ch');
+        if (f.getAttribute('data-c27-removed') === '1') return;
+        f.style.display = (simple && f.getAttribute('data-c27-adv') === '1' && !CHANNEL_FORCE[id]) ? 'none' : '';
+      });
+      var oc = document.getElementById('fuOutcome');
+      if (oc) Array.prototype.forEach.call(oc.options, function (o) {
+        var hide = (t === 'VISIT' || t === 'PROSPECTION' || t === 'EMAIL' || t === 'LETTER') && REMOTE_ONLY_OUTCOMES.indexOf(o.value) > -1;
+        o.hidden = hide; o.disabled = hide;
+        if (hide && o.selected) oc.value = '';
+      });
+      if (t === 'WHATSAPP') setWa('c27PhoneWa', 'Oui');
+      var phf = fieldOf('fuPhone'), lab = phf && phf.querySelector('label');
+      if (lab) lab.innerHTML = '📞 Téléphone du contact' + (PHONE_REQUIRED[t] ? ' <span style="color:#B91C1C">*</span>' : '');
+      // secteur retiré du formulaire
+      var sf = fieldOf('fuSector'); if (sf) { sf.style.display = 'none'; sf.setAttribute('data-c27-removed', '1'); }
+    } catch (e) { }
+  }
+
+  // 20b. « Temps passé à l'école » : 15 min / 30 min / 1 h + (au lieu de l'horloge).
+  var TIME_CHOICES = [['00:15:00', '15 min'], ['00:30:00', '30 min'], ['01:00:00', '1 h +']];
+  function ensureTimeChips() {
+    var inp = document.getElementById('fuCallDuration');
+    if (!inp || document.getElementById('c27TimeChips')) return syncTimeChips();
+    var f = fieldOf('fuCallDuration'); if (!f) return;
+    var lab = f.querySelector('label'); if (lab) lab.textContent = '⏱ Temps passé à l\'école';
+    inp.style.display = 'none';
+    var box = document.createElement('div');
+    box.id = 'c27TimeChips'; box.className = 'c27-chips';
+    box.innerHTML = TIME_CHOICES.map(function (c) { return '<button type="button" data-v="' + c[0] + '" onclick="c27SetTime(\'' + c[0] + '\')">' + c[1] + '</button>'; }).join('');
+    inp.parentNode.insertBefore(box, inp.nextSibling);
+    syncTimeChips();
+  }
+  function timeBucket(v) {
+    var m = String(v || '').match(/^(\d{1,2}):(\d{2})/); if (!m) return '';
+    var mins = Number(m[1]) * 60 + Number(m[2]);
+    return mins <= 0 ? '' : mins <= 15 ? '00:15:00' : mins <= 30 ? '00:30:00' : '01:00:00';
+  }
+  function syncTimeChips() {
+    var inp = document.getElementById('fuCallDuration'), box = document.getElementById('c27TimeChips');
+    if (!inp || !box) return;
+    var b = timeBucket(inp.value);
+    Array.prototype.forEach.call(box.querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-v') === b); });
+  }
+  window.c27SetTime = function (v) {
+    var inp = document.getElementById('fuCallDuration'); if (!inp) return;
+    inp.value = timeBucket(inp.value) === v ? '' : v;
+    syncTimeChips();
+  };
+
+  // 20c. Téléphone obligatoire + « est-il sur WhatsApp ? » ; téléphone du fondateur.
+  function waChips(id, label) {
+    return '<label>' + label + '</label><div class="c27-chips" id="' + id + 'Box">'
+      + '<button type="button" data-v="Oui" onclick="c27SetWa(\'' + id + '\',\'Oui\')">💬 Oui, WhatsApp</button>'
+      + '<button type="button" data-v="Non" onclick="c27SetWa(\'' + id + '\',\'Non\')">📵 Non</button></div><input type="hidden" id="' + id + '">';
+  }
+  function setWa(id, v) {
+    var h = document.getElementById(id); if (!h) return;
+    h.value = v;
+    var box = document.getElementById(id + 'Box');
+    if (box) Array.prototype.forEach.call(box.querySelectorAll('button'), function (x) { x.classList.toggle('on', x.getAttribute('data-v') === v); });
+  }
+  window.c27SetWa = function (id, v) { var h = document.getElementById(id); setWa(id, h && h.value === v ? '' : v); };
+  function ensurePhoneBlocks() {
+    var phf = fieldOf('fuPhone');
+    if (!phf || document.getElementById('c27PhoneWa')) return;
+    var ph = document.getElementById('fuPhone'); ph.setAttribute('inputmode', 'tel'); ph.type = 'tel';
+    var a = document.createElement('div'); a.className = 'form-field'; a.id = 'c27PhoneWaWrap';
+    a.innerHTML = waChips('c27PhoneWa', 'Ce numéro est-il sur WhatsApp ? <span style="color:#B91C1C">*</span>');
+    var b = document.createElement('div'); b.className = 'form-field'; b.id = 'c27FounderWrap';
+    b.innerHTML = '<label>👑 Téléphone du fondateur / promoteur</label><input type="tel" inputmode="tel" id="c27FounderPhone" placeholder="Si connu : 6XX XX XX XX">'
+      + '<div id="c27FounderWaWrap" style="display:none;margin-top:8px">' + waChips('c27FounderWa', 'Le numéro du fondateur est-il sur WhatsApp ? <span style="color:#B91C1C">*</span>') + '</div>';
+    phf.parentNode.insertBefore(a, phf.nextSibling);
+    a.parentNode.insertBefore(b, a.nextSibling);
+    document.getElementById('c27FounderPhone').addEventListener('input', function () {
+      document.getElementById('c27FounderWaWrap').style.display = digitsOnly(this.value).length >= 3 ? '' : 'none';
+    });
+  }
+  function lastSchoolMeta(name) {
+    var k = schoolKey(name), best = null, bt = -1;
+    if (!k) return {};
+    fullFups().forEach(function (f) {
+      if (schoolKey(f.SchoolName) !== k) return;
+      var m = entryMetaOf(f), t = tsMs(f.Timestamp) || 0;
+      if ((m.phoneWhatsapp || m.founderPhone) && t > bt) { bt = t; best = m; }
+    });
+    return best || {};
+  }
+  function prefillPhoneMeta() {
+    try {
+      if (window.followupEditMode === 'edit') return;
+      var s = (document.getElementById('fuSchool') || {}).value;
+      var m = s && s !== '__other__' ? lastSchoolMeta(s) : {};
+      setWa('c27PhoneWa', m.phoneWhatsapp || (curChannel() === 'WHATSAPP' ? 'Oui' : ''));
+      var fp = document.getElementById('c27FounderPhone');
+      if (fp) { fp.value = m.founderPhone || ''; fp.dispatchEvent(new Event('input')); }
+      setWa('c27FounderWa', m.founderWhatsapp || '');
+    } catch (e) { }
+  }
+  function extrasMissing() {
+    var t = curChannel();
+    var ph = digitsOnly((document.getElementById('fuPhone') || {}).value || '');
+    if (PHONE_REQUIRED[t] && ph.length < 8) return { msg: '📞 Le numéro de téléphone du contact est obligatoire', el: 'fuPhone' };
+    if (ph.length >= 8 && !((document.getElementById('c27PhoneWa') || {}).value)) return { msg: '💬 Précisez si ce numéro est sur WhatsApp (Oui / Non)', el: 'c27PhoneWaWrap' };
+    var fp = digitsOnly((document.getElementById('c27FounderPhone') || {}).value || '');
+    if (fp.length && fp.length < 8) return { msg: '👑 Numéro du fondateur incomplet', el: 'c27FounderWrap' };
+    if (fp.length >= 8 && !((document.getElementById('c27FounderWa') || {}).value)) return { msg: '💬 Précisez si le numéro du fondateur est sur WhatsApp', el: 'c27FounderWrap' };
+    return null;
+  }
+  function applyExtrasMeta(meta, editableExisting) {
+    var prev = {};
+    try { if (editableExisting) prev = splitFollowupNotes(editableExisting.Notes).meta || {}; } catch (e) { }
+    var wa = (document.getElementById('c27PhoneWa') || {}).value || prev.phoneWhatsapp || '';
+    var fp = ((document.getElementById('c27FounderPhone') || {}).value || '').trim() || prev.founderPhone || '';
+    var fw = (document.getElementById('c27FounderWa') || {}).value || prev.founderWhatsapp || '';
+    if (wa) meta.phoneWhatsapp = wa;
+    if (fp) { meta.founderPhone = fp; if (fw) meta.founderWhatsapp = fw; }
+    var tb = timeBucket((document.getElementById('fuCallDuration') || {}).value);
+    if (tb) meta.timeAtSchool = tb === '00:15:00' ? '15' : tb === '00:30:00' ? '30' : '60+';
+    var dcx = getDayCx();
+    if (dcx && dcx.product && !editableExisting) meta.dayProduct = dcx.product;
+    setWa('c27PhoneWa', ''); setWa('c27FounderWa', '');
+    var f = document.getElementById('c27FounderPhone'); if (f) { f.value = ''; f.dispatchEvent(new Event('input')); }
+    setTimeout(syncTimeChips, 50);
+  }
+
+  // 20d. Prochaine action : liste issue de l'analyse des remarques après visite
+  //      (thèmes les plus fréquents) + suggestions selon la dernière remarque
+  //      de l'école + actions déjà utilisées par l'équipe + ajout manuel.
+  var NEXT_ACTIONS = [
+    'Envoyer les documents sur WhatsApp',
+    'Revenir rencontrer le fondateur / promoteur',
+    'Revenir voir le directeur / principal',
+    'Rappeler pour confirmer l\'intérêt',
+    'Fixer un rendez-vous',
+    'Planifier une démo de la plateforme',
+    'Présenter les formations enseignants',
+    'Présenter le programme Ambassadeur',
+    'Comparer avec leur logiciel actuel',
+    'Envoyer une proposition de prix adaptée',
+    'Déposer un dossier / une lettre physique',
+    'Attendre la décision de la fondation / réunion',
+    'Relancer à la rentrée / plus tard',
+    'Faire signer le contrat',
+    'Clôturer — pas intéressé'
+  ];
+  // mots repérés dans une remarque → action la plus utile ensuite
+  var NEXT_RULES = [
+    [/fondat|promoteur|proprietaire/, 'Revenir rencontrer le fondateur / promoteur'],
+    [/directeur|directrice|principal|proviseur|absent|pas la|n.etait pas|personne n/, 'Revenir voir le directeur / principal'],
+    [/whatsapp|document|plaquette|brochure|envoy/, 'Envoyer les documents sur WhatsApp'],
+    [/demo|presentation|voir la plateforme/, 'Planifier une démo de la plateforme'],
+    [/rdv|rendez/, 'Fixer un rendez-vous'],
+    [/formation|enseignant/, 'Présenter les formations enseignants'],
+    [/ambassad/, 'Présenter le programme Ambassadeur'],
+    [/logiciel|deja un|systeme|application|excel/, 'Comparer avec leur logiciel actuel'],
+    [/prix|budget|cher|payer|moyens|abonnement/, 'Envoyer une proposition de prix adaptée'],
+    [/reunion|conseil|superieur|convaincre|fondation/, 'Attendre la décision de la fondation / réunion'],
+    [/rentree|septembre|plus tard|annee prochaine|ouvrir en/, 'Relancer à la rentrée / plus tard'],
+    [/forte chance|signer|pret a/, 'Faire signer le contrat'],
+    [/pas interess|refus|non interess/, 'Clôturer — pas intéressé'],
+    [/interess|aime/, 'Planifier une démo de la plateforme']
+  ];
+  var NEXT_CUSTOM_LS = 'nateiva_c27_next_custom';
+  function schoolLastRemark(name) {
+    var k = schoolKey(name), best = '', bt = -1;
+    if (!k) return '';
+    fullFups().forEach(function (f) {
+      if (schoolKey(f.SchoolName) !== k) return;
+      var t = tsMs(f.Timestamp) || 0;
+      if (t <= bt) return;
+      var m = entryMetaOf(f), txt = '';
+      try { txt = splitFollowupNotes(f.Notes).text || ''; } catch (e) { }
+      bt = t; best = [m.remark, txt, f.Outcome].filter(Boolean).join(' ');
+    });
+    return best;
+  }
+  function nextActionOptions() {
+    var out = [], seen = {};
+    function add(a) { var k = nrm(a); if (a && !seen[k]) { seen[k] = 1; out.push(a); } }
+    var s = (document.getElementById('fuSchool') || {}).value;
+    var ctx = nrm([s && s !== '__other__' ? schoolLastRemark(s) : '', (document.getElementById('c27RemarkSel') || {}).value, (document.getElementById('fuNotes') || {}).value, (document.getElementById('fuOutcome') || {}).value].join(' '));
+    if (ctx) NEXT_RULES.forEach(function (r) { if (r[0].test(ctx)) add(r[1]); });
+    NEXT_ACTIONS.forEach(add);
+    // actions déjà saisies par l'équipe (≥ 2 fois) puis les miennes
+    var freq = {};
+    fullFups().forEach(function (f) { var a = String(f.NextAction || '').trim(); if (a.length > 3 && a.length < 80) freq[a] = (freq[a] || 0) + 1; });
+    Object.keys(freq).filter(function (a) { return freq[a] >= 2; }).sort(function (a, b) { return freq[b] - freq[a]; }).slice(0, 12).forEach(add);
+    lsGet(NEXT_CUSTOM_LS, []).forEach(add);
+    return out;
+  }
+  function saveCustomNext(v) {
+    var l = lsGet(NEXT_CUSTOM_LS, []);
+    if (l.indexOf(v) === -1) { l.unshift(v); lsSet(NEXT_CUSTOM_LS, l.slice(0, 30)); }
+  }
+  function ensureNextActionSelect() {
+    var inp = document.getElementById('fuNextAction');
+    if (!inp || document.getElementById('c27NextSel')) return;
+    var f = fieldOf('fuNextAction'), lab = f && f.querySelector('label'); if (lab) lab.textContent = '➡️ Prochaine action';
+    selectFor(inp, 'c27NextSel', nextActionOptions, '— Choisir la prochaine action —', {
+      label: '➕ Autre action (saisir)…',
+      onAdd: function (done) {
+        var typed = takeTyped();
+        if (typed) { saveCustomNext(typed); done(typed); return; }
+        promptText('➕ Autre prochaine action', 'Ex : Revenir avec le contrat imprimé', function (v) { if (v) saveCustomNext(v); done(v || ''); });
+      }
+    });
+  }
+  function promptText(title, ph, cb) {
+    modalShell('<h3 style="font-family:Fraunces,serif;font-size:20px;margin:0 0 12px">' + _esc(title) + '</h3>'
+      + '<input id="c27PromptIn" placeholder="' + _attr(ph) + '" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #D6D3D1;font-size:15px;margin-bottom:12px">'
+      + '<button id="c27PromptOk" style="width:100%;background:#1C1917;color:#F4EBD6;border:none;border-radius:12px;padding:13px;font-weight:800;cursor:pointer">✓ Valider</button>'
+      + '<div style="text-align:right;margin-top:10px"><a href="javascript:void(0)" id="c27PromptNo" style="color:#78716C;font-size:12.5px">Annuler</a></div>');
+    var i = document.getElementById('c27PromptIn');
+    function end(v) { closeModal(); cb(v); }
+    document.getElementById('c27PromptOk').onclick = function () { end(String(i.value || '').trim()); };
+    document.getElementById('c27PromptNo').onclick = function () { end(''); };
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') end(String(i.value || '').trim()); });
+    setTimeout(function () { try { i.focus(); } catch (e) { } }, 50);
+  }
+
+  function enhanceForm2() {
+    try {
+      if (!document.getElementById('fuNotes')) return;
+      ensureTimeChips();
+      ensurePhoneBlocks();
+      ensureNextActionSelect();
+      var ty = document.getElementById('fuType');
+      if (ty && !ty.__c27Ch) { ty.__c27Ch = true; ty.addEventListener('change', applyChannelLayout); }
+      var sc = document.getElementById('fuSchool');
+      if (sc && !sc.__c27Ph) { sc.__c27Ph = true; sc.addEventListener('change', function () { setTimeout(prefillPhoneMeta, 60); }); }
+      var dur = document.getElementById('fuCallDuration');
+      if (dur && !dur.__c27Hooked) hookValue(dur, function () { setTimeout(syncTimeChips, 0); });
+      applyChannelLayout();
+      ensureGpsChip();
+    } catch (e) { }
+  }
+
+  /* ======================= 21. HORS-LIGNE, GPS SANS INTERNET, INSTALLATION == */
+  // 21a. Les saisies faites sans réseau restent sur le téléphone (déjà en
+  //      place) ; elles partent dès que le réseau revient, et un badge montre
+  //      combien attendent.
+  function pendingCount() {
+    var n = 0;
+    try { n += (window.pendingFollowups || []).length; } catch (e) { }
+    n += (_placesPending || []).length;
+    return n;
+  }
+  var _syncBusy = false;
+  window.c27SyncNow = function (quiet) {
+    if (_syncBusy) return;
+    if (navigator.onLine === false) { if (!quiet) _toast('📴 Pas de réseau : vos saisies sont gardées sur le téléphone et partiront toutes seules.'); return; }
+    _syncBusy = true;
+    var p = (typeof window.flushPendingFollowups === 'function') ? Promise.resolve(window.flushPendingFollowups()) : Promise.resolve();
+    p.catch(function () { }).then(function () {
+      flushPlaces(); flushDocQueue();
+      var before = pendingCount();
+      if (typeof window.refreshSyncedState === 'function' && before === 0) return window.refreshSyncedState();
+    }).catch(function () { }).then(function () {
+      _syncBusy = false; renderSyncPill();
+      if (!quiet) _toast(pendingCount() ? '⏳ ' + pendingCount() + ' élément(s) encore en attente' : '✓ Tout est synchronisé');
+    });
+  };
+  function renderSyncPill() {
+    try {
+      var block = document.querySelector('.meta-block'); if (!block || !window.currentUser) return;
+      var pill = document.getElementById('c27SyncPill');
+      if (!pill) {
+        pill = document.createElement('span'); pill.id = 'c27SyncPill'; pill.className = 'meta-pill';
+        pill.style.cssText = 'cursor:pointer;font-weight:800';
+        pill.onclick = function () { window.c27SyncNow(false); };
+        block.insertBefore(pill, block.firstChild);
+      }
+      var off = navigator.onLine === false, n = pendingCount();
+      pill.style.display = (off || n) ? '' : 'none';
+      pill.textContent = off ? '📴 Hors ligne' + (n ? ' · ' + n + ' en attente' : '') : '⏳ ' + n + ' à synchroniser';
+      pill.style.background = off ? '#FEF3C7' : '#FFF7ED'; pill.style.color = '#92400E'; pill.style.border = '1px solid #F59E0B';
+    } catch (e) { }
+  }
+
+  // 21b. GPS sans internet : le GPS du téléphone capte les satellites même
+  //      sans données mobiles (seule la 1re position est plus lente, 30 s à
+  //      2 min). On « réchauffe » le GPS dès l'ouverture du formulaire / de la
+  //      journée, on garde la dernière bonne position sur le téléphone, et un
+  //      indicateur montre si la position est prête avant d'enregistrer.
+  var LASTFIX_LS = 'nateiva_c27_lastfix', _watchId = null, _watchStop = null;
+  function pushFix(pos, why) {
+    var c = pos.coords || {};
+    var fx = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy || 0), at: pos.timestamp || Date.now(), mock: c.isMock === true ? 1 : 0, why: why || 'watch' };
+    GEO.fixes.push(fx);
+    if (GEO.fixes.length > 30) GEO.fixes = GEO.fixes.slice(-30);
+    GEO.lastError = '';
+    if (fx.acc && fx.acc <= CFG.GPS.poorAcc) lsSet(LASTFIX_LS, fx);
+    updateGpsChip();
+  }
+  function restoreLastFix() {
+    var fx = lsGet(LASTFIX_LS, null);
+    if (fx && fx.at && Date.now() - fx.at < CFG.GPS.maxFixAgeMs) GEO.fixes.push(fx);
+  }
+  function gpsWarm(minutes) {
+    if (!navigator.geolocation || !navigator.geolocation.watchPosition) return;
+    if (_watchStop) clearTimeout(_watchStop);
+    _watchStop = setTimeout(gpsCool, (minutes || 10) * 60000);
+    if (_watchId != null) return;
+    try {
+      _watchId = navigator.geolocation.watchPosition(function (p) { pushFix(p, 'watch'); }, function (err) {
+        GEO.lastError = err && err.code === 1 ? 'denied' : (err && err.code === 3 ? 'timeout' : 'unavailable');
+        updateGpsChip();
+      }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 120000 });
+    } catch (e) { }
+  }
+  function gpsCool() {
+    try { if (_watchId != null) navigator.geolocation.clearWatch(_watchId); } catch (e) { }
+    _watchId = null;
+  }
+  function ensureGpsChip() {
+    var grid = document.querySelector('#followupForm .form-grid');
+    if (!grid || document.getElementById('c27GpsChip')) return updateGpsChip();
+    var d = document.createElement('div');
+    d.id = 'c27GpsChip'; d.className = 'form-field full'; d.style.gridColumn = '1/-1';
+    grid.insertBefore(d, grid.firstChild);
+    updateGpsChip();
+  }
+  function updateGpsChip() {
+    var d = document.getElementById('c27GpsChip'); if (!d) return;
+    var t = curChannel(), fx = bestRecentFix();
+    var field = t === 'VISIT' || t === 'PROSPECTION';
+    var html, bg, col;
+    if (fx) {
+      var age = Math.round((Date.now() - fx.at) / 60000);
+      html = '📍 <b>Position prête</b> · ±' + fx.acc + ' m' + (age >= 1 ? ' · il y a ' + age + ' min' : '') + (navigator.onLine === false ? ' · fonctionne sans internet' : '');
+      bg = '#ECFDF5'; col = '#065F46';
+    } else if (GEO.lastError === 'denied') {
+      html = '⚠️ <b>Localisation refusée</b> — autorisez-la dans les réglages du téléphone (pèse sur votre score de confiance).'; bg = '#FEF2F2'; col = '#991B1B';
+    } else if (!navigator.geolocation) {
+      html = '⚠️ Ce téléphone ne donne pas de position.'; bg = '#FEF2F2'; col = '#991B1B';
+    } else {
+      html = '🛰 <b>Recherche des satellites…</b> pas besoin d\'internet ; restez à l\'extérieur, 30 s à 2 min la première fois.'; bg = '#FFFBEB'; col = '#92400E';
+    }
+    d.style.display = field || fx ? '' : 'none';
+    d.innerHTML = '<div style="background:' + bg + ';color:' + col + ';border-radius:12px;padding:10px 14px;font-size:13px">' + html + '</div>';
+  }
+
+  // 21c. Installer l'application sur le téléphone (icône sur l'écran d'accueil).
+  var _installEvt = null;
+  try {
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _installEvt = e; renderInstallBtn(); });
+    window.addEventListener('appinstalled', function () { _installEvt = null; lsSet('nateiva_c27_installed', 1); renderInstallBtn(); });
+  } catch (e) { }
+  function isStandalone() {
+    try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { return false; }
+  }
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent || ''); }
+  function renderInstallBtn() {
+    try {
+      var block = document.querySelector('.meta-block'); if (!block || !window.currentUser) return;
+      var b = document.getElementById('c27InstallPill');
+      var show = !isStandalone() && (_installEvt || isIOS()) && !lsGet('nateiva_c27_installed', 0);
+      if (!show) { if (b) b.style.display = 'none'; return; }
+      if (!b) {
+        b = document.createElement('span'); b.id = 'c27InstallPill'; b.className = 'meta-pill';
+        b.style.cssText = 'cursor:pointer;font-weight:800;background:#1C1917;color:#F4EBD6;border:1px solid #B08D2F';
+        b.textContent = '📲 Installer';
+        b.onclick = window.c27Install;
+        block.insertBefore(b, block.firstChild);
+      }
+      b.style.display = '';
+    } catch (e) { }
+  }
+  window.c27Install = function () {
+    if (_installEvt) {
+      _installEvt.prompt();
+      _installEvt.userChoice.then(function (r) { if (r && r.outcome === 'accepted') lsSet('nateiva_c27_installed', 1); _installEvt = null; renderInstallBtn(); }).catch(function () { });
+      return;
+    }
+    modalShell('<h3 style="font-family:Fraunces,serif;font-size:21px;margin:0 0 10px">📲 Installer NATEIVA</h3>'
+      + '<ol style="font-size:14px;line-height:1.9;padding-left:20px;margin:0 0 14px"><li>Touchez <b>Partager</b> <span style="font-size:17px">⬆️</span> en bas de Safari</li><li>Choisissez <b>« Sur l\'écran d\'accueil »</b></li><li>Touchez <b>Ajouter</b></li></ol>'
+      + '<div style="font-size:12.5px;color:#78716C;margin-bottom:14px">L\'application s\'ouvrira ensuite en plein écran, même sans réseau.</div>'
+      + '<button onclick="c27CloseModal()" style="width:100%;background:#1C1917;color:#F4EBD6;border:none;border-radius:12px;padding:13px;font-weight:800;cursor:pointer">Compris</button>');
+  };
+
+  var FORM2_CSS = ''
+    + '.c27-chips{display:flex;gap:8px;flex-wrap:wrap}'
+    + '.c27-chips button{flex:1;min-width:84px;min-height:46px;border:1.5px solid #D6D3D1;background:#fff;border-radius:12px;padding:10px 12px;font:700 14px/1.2 "DM Sans",sans-serif;color:#1C1917;cursor:pointer}'
+    + '.c27-chips button.on{background:#1C1917;color:#F4EBD6;border-color:#1C1917;box-shadow:inset 0 -2px 0 #B08D2F}';
+  /* ======================= 22. PIPELINE : VITESSE DANS L'ENTONNOIR ========= */
+  // Chaque école avance par étapes ; on date la 1re fois où elle atteint
+  // chaque étape, ce qui donne la vitesse (jours entre étapes), la conversion
+  // d'une étape à l'autre et les écoles qui stagnent.
+  var STAGES = [
+    { k: 'contact', label: 'Premier contact', ic: '👋' },
+    { k: 'decideur', label: 'Décideur joint', ic: '🎯' },
+    { k: 'rdv', label: 'RDV / démo', ic: '📅' },
+    { k: 'dossier', label: 'Dossier / proposition', ic: '📄' },
+    { k: 'signe', label: 'Signée', ic: '🏆' }
+  ];
+  var STUCK_DAYS = 14;
+  function stageOfEntry(f) {
+    var m = entryMetaOf(f), o = String(f.Outcome || ''), na = nrm(f.NextAction || ''), st = String(f.Status || '');
+    if (st === 'Converti' || /^Converti/.test(o)) return 4;
+    if (/Dossier transmis/.test(o) || m.callWhatsappDocs === 'Oui' || /proposition|prix|contrat/.test(na)) return 3;
+    if (/RDV fixé|Démo faite/.test(o) || /rdv|rendez|demo/.test(na)) return 2;
+    if (/Fondateur|Décideur joint/.test(String(m.decisionReach || '')) || /personne concernée jointe|^Intéressé/.test(o)) return 1;
+    return 0;
+  }
+  function pipelineData(scopeAll) {
+    var me = canonicalPersonName(_me());
+    var sc = scopeActive(), y = sc === 'all' ? null : (Number(sc) <= CFG.YEAR - 1 ? (CFG.YEAR - 1) + ' & avant' : sc);
+    var bySchool = {};
+    fullVisibleFups().forEach(function (f) {
+      var t = tsMs(f.Timestamp); if (!t) return;
+      if (!inActiveScope(t)) return;
+      var k = schoolKey(f.SchoolName); if (!k) return;
+      var who = canonicalPersonName(f.Expert);
+      if (!scopeAll && who !== me) return;
+      var s = bySchool[k] || (bySchool[k] = { name: f.SchoolName, who: who, city: f.City || '', at: [null, null, null, null, null], last: 0, n: 0 });
+      s.n++;
+      if (t > s.last) { s.last = t; s.who = who; }
+      var sg = stageOfEntry(f);
+      for (var i = 0; i <= sg; i++) if (s.at[i] == null || t < s.at[i]) s.at[i] = t;
+    });
+    var list = Object.keys(bySchool).map(function (k) {
+      var s = bySchool[k], top = 0;
+      s.at.forEach(function (v, i) { if (v != null) top = i; });
+      s.stage = top; return s;
+    });
+    return { list: list, year: y };
+  }
+  function median(a) { if (!a.length) return null; a = a.slice().sort(function (x, y) { return x - y; }); var m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+  function renderPipelineTab() {
+    var admin = (typeof canSeeAllData === 'function') && canSeeAllData(window.currentUser);
+    var pd = pipelineData(admin), L = pd.list, now = Date.now();
+    var reached = STAGES.map(function (_, i) { return L.filter(function (s) { return s.at[i] != null; }).length; });
+    var gaps = STAGES.map(function (_, i) {
+      if (!i) return null;
+      return median(L.filter(function (s) { return s.at[i] != null && s.at[i - 1] != null; }).map(function (s) { return (s.at[i] - s.at[i - 1]) / 86400000; }));
+    });
+    var toSign = median(L.filter(function (s) { return s.at[4] != null; }).map(function (s) { return (s.at[4] - s.at[0]) / 86400000; }));
+    var moved30 = L.filter(function (s) { return s.at.some(function (v, i) { return i > 0 && v != null && now - v < 30 * 86400000; }); }).length;
+    var stuck = L.filter(function (s) { return s.stage < 4 && s.stage > 0 && now - s.last > STUCK_DAYS * 86400000; }).sort(function (a, b) { return b.stage - a.stage || a.last - b.last; });
+    var max = Math.max(1, reached[0]);
+    var h = '<div class="c27-card"><div class="c27-klabel">' + (admin ? 'Équipe' : 'Mon portefeuille') + (pd.year ? ' · campagne ' + pd.year : ' · toutes années') + '</div><h3>📈 Pipeline — vitesse dans l\'entonnoir</h3>'
+      + '<div class="c27-pk">'
+      + kpi(reached[0], 'écoles dans le pipeline') + kpi(reached[4], 'signées') + kpi(reached[0] ? Math.round(reached[4] * 100 / reached[0]) + ' %' : '—', 'taux de signature')
+      + kpi(toSign != null ? Math.round(toSign) + ' j' : '—', 'du 1er contact à la signature (médiane)') + kpi(moved30, 'ont avancé en 30 jours') + kpi(stuck.length, 'bloquées > ' + STUCK_DAYS + ' j', stuck.length ? '#B91C1C' : '')
+      + '</div><div class="c27-funnel">';
+    STAGES.forEach(function (st, i) {
+      var w = Math.max(6, Math.round(reached[i] * 100 / max));
+      var conv = i ? (reached[i - 1] ? Math.round(reached[i] * 100 / reached[i - 1]) : 0) : null;
+      h += '<div class="c27-fr"><div class="c27-fl">' + st.ic + ' ' + st.label + '</div><div class="c27-fbar"><span style="width:' + w + '%"></span><b>' + reached[i] + '</b></div>'
+        + '<div class="c27-fm">' + (i ? conv + ' % de l\'étape précédente' + (gaps[i] != null ? ' · ' + (gaps[i] < 1 ? '< 1' : Math.round(gaps[i])) + ' j' : '') : 'point de départ') + '</div></div>';
+    });
+    h += '</div><div class="c27-muted" style="margin-top:8px">Les jours indiqués sont la médiane du temps passé pour franchir chaque étape. Étapes repérées automatiquement : décideur joint (accès décideur / contact établi), RDV ou démo (résultat ou prochaine action), dossier (docs envoyés, dossier transmis, proposition), signée (statut Converti).</div></div>';
+    if (admin) {
+      var per = {};
+      L.forEach(function (s) {
+        var p = per[s.who] || (per[s.who] = { who: s.who, n: 0, signed: 0, days: [], moved: 0, stuck: 0 });
+        p.n++;
+        if (s.at[4] != null) { p.signed++; p.days.push((s.at[4] - s.at[0]) / 86400000); }
+        if (s.at.some(function (v, i) { return i > 0 && v != null && now - v < 30 * 86400000; })) p.moved++;
+        if (s.stage < 4 && s.stage > 0 && now - s.last > STUCK_DAYS * 86400000) p.stuck++;
+      });
+      var rows = Object.keys(per).map(function (k) { return per[k]; }).sort(function (a, b) { return b.signed - a.signed || b.moved - a.moved; });
+      h += '<div class="c27-card"><h3>🏃 Vitesse par prospecteur</h3><div style="overflow-x:auto"><table class="c27-tbl"><thead><tr><th>Prospecteur</th><th>Écoles</th><th>Signées</th><th>Jours → signature</th><th>Avancées 30 j</th><th>Bloquées</th></tr></thead><tbody>';
+      rows.forEach(function (p) {
+        var md = median(p.days);
+        h += '<tr><td class="c27-school">' + _esc(p.who) + '</td><td>' + p.n + '</td><td><b>' + p.signed + '</b></td><td>' + (md != null ? Math.round(md) + ' j' : '—') + '</td><td>' + p.moved + '</td><td' + (p.stuck ? ' style="color:#B91C1C;font-weight:800"' : '') + '>' + p.stuck + '</td></tr>';
+      });
+      h += '</tbody></table></div></div>';
+    }
+    h += '<div class="c27-card"><h3>⏸ À relancer en priorité — bloquées depuis plus de ' + STUCK_DAYS + ' jours</h3>';
+    if (!stuck.length) h += '<div class="c27-empty">Aucune école bloquée. 👏</div>';
+    else {
+      h += '<div style="overflow-x:auto"><table class="c27-tbl"><thead><tr><th>École</th><th>Étape atteinte</th><th>Sans nouvelle</th>' + (admin ? '<th>Prospecteur</th>' : '') + '<th></th></tr></thead><tbody>';
+      stuck.slice(0, 40).forEach(function (s) {
+        h += '<tr><td class="c27-school">' + _esc(s.name) + '<div class="c27-muted">' + _esc(s.city) + '</div></td><td>' + STAGES[s.stage].ic + ' ' + STAGES[s.stage].label + '</td><td>' + Math.round((now - s.last) / 86400000) + ' j</td>'
+          + (admin ? '<td>' + _esc(s.who) + '</td>' : '') + '<td><button class="c27-act" onclick="c27FollowSchool(' + jsArg(s.name) + ')">➡️ Relancer</button></td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    return h + '</div>';
+  }
+  function kpi(v, l, col) { return '<div class="c27-pkc"><b' + (col ? ' style="color:' + col + '"' : '') + '>' + _esc(String(v)) + '</b><span>' + _esc(l) + '</span></div>'; }
+  window.c27FollowSchool = function (name) {
+    // ouvre le formulaire de suivi sur cette école
+    try {
+      var btn = document.querySelector('.nav-btn[data-pane="suivi"]'); if (btn) btn.click();
+      setTimeout(function () {
+        if (typeof activateSuiviPanel === 'function') activateSuiviPanel('add');
+        var s = document.getElementById('fuSchool');
+        if (s && Array.prototype.some.call(s.options, function (o) { return o.value === name; })) { s.value = name; s.dispatchEvent(new Event('change', { bubbles: true })); }
+        var f = document.getElementById('followupForm'); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: 'smooth' });
+      }, 350);
+    } catch (e) { }
+  };
+  var PIPE_CSS = ''
+    + '.c27-pk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 18px}'
+    + '.c27-pkc{background:linear-gradient(160deg,#1C1917,#2B2620);color:#F4EBD6;border-radius:14px;padding:14px;border:1px solid #3F3A33}'
+    + '.c27-pkc b{display:block;font:700 26px/1.1 Fraunces,serif;color:#E9D9A8}.c27-pkc span{font-size:11.5px;color:#C9BFA9;line-height:1.35;display:block;margin-top:4px}'
+    + '.c27-funnel{display:flex;flex-direction:column;gap:10px}'
+    + '.c27-fr{display:grid;grid-template-columns:170px 1fr;gap:4px 12px;align-items:center}'
+    + '.c27-fl{font-weight:800;font-size:13.5px}.c27-fm{grid-column:2;font-size:11.5px;color:#78716C}'
+    + '.c27-fbar{position:relative;height:30px;background:#F5F5F4;border-radius:999px;overflow:hidden}'
+    + '.c27-fbar span{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#B08D2F,#E9D9A8);border-radius:999px}'
+    + '.c27-fbar b{position:absolute;right:12px;top:6px;font-size:13px;color:#1C1917}'
+    + '@media(max-width:720px){.c27-fr{grid-template-columns:1fr}.c27-fm{grid-column:1}}';
+
+  function injectCss2() {
+    if (document.getElementById('c27-style2')) return;
+    var st = document.createElement('style'); st.id = 'c27-style2';
+    st.textContent = COMBO_CSS + FORM2_CSS + PIPE_CSS;
+    document.head.appendChild(st);
+  }
+
   /* ======================= 7. BRANCHEMENTS (HOOKS) ======================== */
   function boot() {
     injectCss();
     injectStripCss();
     injectMobileCss();
     registerServiceWorker();
-    try { window.addEventListener('online', function () { flushDocQueue(); flushPlaces(); }); } catch (eO) { }
+    injectCss2();
+    restoreLastFix();
+    try { startComboWatcher(); } catch (eC) { }
+    try {
+      window.addEventListener('online', function () { renderSyncPill(); updateGpsChip(); setTimeout(function () { window.c27SyncNow(true); }, 1500); });
+      window.addEventListener('offline', function () { renderSyncPill(); updateGpsChip(); });
+    } catch (eO) { }
+    setInterval(function () { renderSyncPill(); renderInstallBtn(); if (pendingCount() && navigator.onLine !== false) window.c27SyncNow(true); }, 60000);
+    setTimeout(function () { renderSyncPill(); renderInstallBtn(); }, 2500);
+    setInterval(updateGpsChip, 15000);
     ensureGeo(function () { invalidateGeo(); });          // référentiel préchargé (déjà en mémoire du téléphone)
     setTimeout(function () { flushPlaces(); refreshPlaces(); }, 6000);
     setTimeout(flushDocQueue, 5000);
@@ -4278,7 +5083,7 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForUpdate(); });
     setTimeout(checkForUpdate, 20000);
     document.addEventListener('change', function (ev) {
-      if (ev.target && ev.target.id === 'fuType') { ensurePhotoField(); updatePhotoUi(); }
+      if (ev.target && ev.target.id === 'fuType') { ensurePhotoField(); updatePhotoUi(); applyChannelLayout(); var tv = ev.target.value; if (tv === 'VISIT' || tv === 'PROSPECTION') gpsWarm(10); updateGpsChip(); }
       if (ev.target && ev.target.id === 'fuSchool') {
         // après le pré-remplissage d'origine : historique + quartier du jour si vide
         setTimeout(function () {
@@ -4294,7 +5099,7 @@
       var btn = ev.target && ev.target.closest ? ev.target.closest('[data-pane]') : null;
       if (!btn) return;
       var pane = btn.dataset ? btn.dataset.pane : '';
-      if (pane === 'suivi') { geoCapture('workspace'); markFormOpened(); setTimeout(function () { ensureGeo(enhanceForm); applySimpleForm(); }, 250); }
+      if (pane === 'suivi') { geoCapture('workspace'); markFormOpened(); gpsWarm(10); setTimeout(function () { ensureGeo(enhanceForm); applySimpleForm(); }, 250); }
       if (pane === 'c27') { geoCapture('c27'); setTimeout(rC27, 50); }
       if (pane === 'carte') { geoCapture('carte'); setTimeout(function () { if (typeof window.rCarte === 'function') window.rCarte(); }, 50); }
     }, true);
@@ -4309,7 +5114,7 @@
     flushPendingRequests();
   }
   // Points d'entrée internes pour les tests automatisés (sans effet en prod).
-  window.__c27Test = { buildMapSchools: buildMapSchools, buildStripHtml: buildStripHtml, scopeActive: scopeActive, osmMatchesOurs: osmMatchesOurs, osmNameTokens: osmNameTokens, osmKindOf: osmKindOf, computeGpsRefusals: computeGpsRefusals, photoRequired: photoRequired, setPhoto: function (p) { _photoState = p; }, renderGpsRefusalReport: renderGpsRefusalReport, ocrMatchSchool: ocrMatchSchool, buildPhotoReviewList: buildPhotoReviewList, renderPhotoReviewQueue: renderPhotoReviewQueue, dayTypeFor: dayTypeFor, applyScheduleLocally: applyScheduleLocally, hasPriorVisitPhoto: hasPriorVisitPhoto, renderPlanningTab: renderPlanningTab, myDayTypeToday: myDayTypeToday, renderTeamTab: renderTeamTab, quartiersOf: quartiersOf, buildEstimates: buildEstimates, kindBucket: kindBucket, computeZones: computeZones, bearingLabel: bearingLabel, entryIsNew: entryIsNew, geoQuartiers: geoQuartiers, geoCity: geoCity, setDayCx: function (c, q) { setDayCx(c, q); }, getDayCx: getDayCx, geofenceCheck: geofenceCheck, schoolHistory: schoolHistory, enhanceForm: enhanceForm, setFix: function (f) { GEO.fixes = [f]; }, REMARKS: REMARKS, ROLES: ROLES, getProfile: getProfile, myPosition: myPosition, positionCardHtml: positionCardHtml, signMissing: signMissing, ensureSignBlock: ensureSignBlock, signedRegister: signedRegister, renderSignedTab: renderSignedTab, renderDocsPanel: renderDocsPanel, geoRegions: geoRegions, geoQuartiers: geoQuartiers, setServerPlaces: setServerPlaces, savePlace: savePlace, renderPlacesTab: renderPlacesTab, effectivePlaces: effectivePlaces, quartierOptions: quartierOptions, cityOptionsForUser: cityOptionsForUser };
+  window.__c27Test = { buildMapSchools: buildMapSchools, buildStripHtml: buildStripHtml, scopeActive: scopeActive, osmMatchesOurs: osmMatchesOurs, osmNameTokens: osmNameTokens, osmKindOf: osmKindOf, computeGpsRefusals: computeGpsRefusals, photoRequired: photoRequired, setPhoto: function (p) { _photoState = p; }, renderGpsRefusalReport: renderGpsRefusalReport, ocrMatchSchool: ocrMatchSchool, buildPhotoReviewList: buildPhotoReviewList, renderPhotoReviewQueue: renderPhotoReviewQueue, dayTypeFor: dayTypeFor, applyScheduleLocally: applyScheduleLocally, hasPriorVisitPhoto: hasPriorVisitPhoto, renderPlanningTab: renderPlanningTab, myDayTypeToday: myDayTypeToday, renderTeamTab: renderTeamTab, quartiersOf: quartiersOf, buildEstimates: buildEstimates, kindBucket: kindBucket, computeZones: computeZones, bearingLabel: bearingLabel, entryIsNew: entryIsNew, geoQuartiers: geoQuartiers, geoCity: geoCity, setDayCx: function (c, q) { setDayCx(c, q); }, getDayCx: getDayCx, geofenceCheck: geofenceCheck, schoolHistory: schoolHistory, enhanceForm: enhanceForm, setFix: function (f) { GEO.fixes = [f]; }, REMARKS: REMARKS, ROLES: ROLES, getProfile: getProfile, myPosition: myPosition, positionCardHtml: positionCardHtml, signMissing: signMissing, ensureSignBlock: ensureSignBlock, signedRegister: signedRegister, renderSignedTab: renderSignedTab, renderDocsPanel: renderDocsPanel, geoRegions: geoRegions, geoQuartiers: geoQuartiers, setServerPlaces: setServerPlaces, savePlace: savePlace, renderPlacesTab: renderPlacesTab, effectivePlaces: effectivePlaces, quartierOptions: quartierOptions, cityOptionsForUser: cityOptionsForUser, enhanceAllSelects: enhanceAllSelects, openComboSheet: openComboSheet, renderComboList: renderComboList, applyChannelLayout: applyChannelLayout, extrasMissing: extrasMissing, nextActionOptions: nextActionOptions, renderPipelineTab: renderPipelineTab, pipelineData: pipelineData, stageOfEntry: stageOfEntry, pendingCount: pendingCount, enhanceForm2: enhanceForm2, getDayCx: getDayCx, setDayCx: setDayCx };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
