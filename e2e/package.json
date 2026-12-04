@@ -1,0 +1,9 @@
+{
+  "name": "nateiva-ci-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Playwright runner for the Nateiva CI standard browser stages (every-button e2e + 250px phone test). Install with: npm install",
+  "devDependencies": {
+    "playwright": "^1.64.1"
+  }
+}
