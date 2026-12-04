@@ -1,0 +1,37 @@
+# Nateiva CI Standard — see ~/workspace/your_files/Nateiva-CI-Standard.md
+# Static site (index.html + generated JS) served as-is; there is no package
+# manifest, build step or test suite for the site, so stages 1–4 do not apply
+# and CI goes straight to serving the repo and running the browser stages.
+# The nateiva-sale-analytic-api/ subproject (Express + MySQL) has no test
+# script either — see the package README TODOs. The existing
+# harvest-schools.yml data workflow is untouched.
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+  schedule:
+    - cron: '0 6 * * 1'   # weekly full run, Mondays 06:00 UTC, even with no push
+  workflow_dispatch: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install browser test tooling
+        run: |
+          npm --prefix e2e install
+          npx --prefix e2e playwright install --with-deps chromium
+      - name: Serve the site
+        run: |
+          python3 -m http.server 8080 &
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+      - name: End-to-end — every single button (stage 5)
+        run: node e2e/every-button.spec.mjs
+      - name: Phone test at 250px (stage 6)
+        run: node e2e/phone-250.spec.mjs
+      - name: Keep failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: phone-250-failures, path: phone-250-failures/ }
