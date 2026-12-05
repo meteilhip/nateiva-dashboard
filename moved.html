@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>We've moved — Nateiva</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #0d0d0f;
+    color: #f5f1e8;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    max-width: 520px;
+    width: 100%;
+    background: #17171b;
+    border: 1px solid #2c2c33;
+    border-top: 4px solid #d4af37;
+    border-radius: 14px;
+    padding: 40px 32px;
+    text-align: center;
+    box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  .brand {
+    font-size: 15px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #d4af37;
+    margin-bottom: 18px;
+  }
+  h1 { font-size: 30px; margin-bottom: 14px; }
+  p { font-size: 16px; line-height: 1.6; color: #d8d3c3; margin-bottom: 16px; }
+  .newlink {
+    display: block;
+    word-break: break-all;
+    background: #101013;
+    border: 1px solid #2c2c33;
+    border-radius: 8px;
+    padding: 14px;
+    color: #d4af37;
+    font-size: 17px;
+    font-weight: 600;
+    text-decoration: none;
+    margin: 20px 0;
+  }
+  .btn {
+    display: inline-block;
+    background: #d4af37;
+    color: #141414;
+    font-size: 17px;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 14px 28px;
+    border-radius: 8px;
+    margin-top: 6px;
+  }
+  .btn:hover { background: #e5c558; }
+  .count { margin-top: 18px; font-size: 13px; color: #9a958a; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">Nateiva</div>
+    <h1>We've moved!</h1>
+    <p>This site has a new address. Please save the new link below and use it from now on — the old link will be disabled soon.</p>
+    <a class="newlink" id="newLink" href="#">Loading the new address…</a>
+    <a class="btn" id="continueBtn" href="#">Continue to the new site</a>
+    <p class="count" id="countText"></p>
+  </div>
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var host = params.get("host") || "";
+    var path = params.get("path") || "/";
+    if (!path.charAt(0) === false) { /* no-op */ }
+    if (path.charAt(0) !== "/") { path = "/" + path; }
+    var link = document.getElementById("newLink");
+    var btn = document.getElementById("continueBtn");
+    var countText = document.getElementById("countText");
+    if (/^[a-z0-9.-]+\.pages\.dev$/i.test(host)) {
+      var url = "https://" + host + path;
+      link.textContent = url;
+      link.href = url;
+      btn.href = url;
+      var seconds = 8;
+      countText.textContent = "Continuing automatically in " + seconds + " seconds…";
+      var timer = setInterval(function () {
+        seconds--;
+        if (seconds <= 0) {
+          clearInterval(timer);
+          window.location.href = url;
+        } else {
+          countText.textContent = "Continuing automatically in " + seconds + " seconds…";
+        }
+      }, 1000);
+    } else {
+      link.textContent = "The new address is not available here.";
+      link.removeAttribute("href");
+      btn.style.display = "none";
+    }
+  })();
+</script>
+</body>
+</html>
