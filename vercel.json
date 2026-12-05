@@ -88,7 +88,7 @@
           "value": "nateiva-dashboard.vercel.app"
         }
       ],
-      "destination": "https://nateiva-dashboard.pages.dev/",
+      "destination": "https://nateiva-dashboard.pages.dev/moved.html?host=nateiva-dashboard.pages.dev&path=/",
       "permanent": true
     },
     {
@@ -99,7 +99,7 @@
           "value": "nateiva-dashboard.vercel.app"
         }
       ],
-      "destination": "https://nateiva-dashboard.pages.dev/:path*",
+      "destination": "https://nateiva-dashboard.pages.dev/moved.html?host=nateiva-dashboard.pages.dev&path=/:path*",
       "permanent": true
     }
   ]
