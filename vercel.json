@@ -78,5 +78,29 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "nateiva-dashboard.vercel.app"
+        }
+      ],
+      "destination": "https://nateiva-dashboard.pages.dev/",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "nateiva-dashboard.vercel.app"
+        }
+      ],
+      "destination": "https://nateiva-dashboard.pages.dev/:path*",
+      "permanent": true
+    }
   ]
 }
