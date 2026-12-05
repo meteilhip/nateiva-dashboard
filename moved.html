@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>We've moved — Nateiva</title>
+<title>We've moved — Nous avons déménagé — Nateiva</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -36,6 +36,11 @@
   }
   h1 { font-size: 30px; margin-bottom: 14px; }
   p { font-size: 16px; line-height: 1.6; color: #d8d3c3; margin-bottom: 16px; }
+  .divider {
+    border: none;
+    border-top: 1px solid #2c2c33;
+    margin: 20px 0;
+  }
   .newlink {
     display: block;
     word-break: break-all;
@@ -69,8 +74,11 @@
     <div class="brand">Nateiva</div>
     <h1>We've moved!</h1>
     <p>This site has a new address. <strong>Please make sure you save the new address below</strong> — bookmark it or add it to your home screen — and use it from now on. The old link will be disabled soon.</p>
-    <a class="newlink" id="newLink" href="#">Loading the new address…</a>
-    <a class="btn" id="continueBtn" href="#">Continue to the new site</a>
+    <hr class="divider">
+    <h1>Nous avons déménagé&nbsp;!</h1>
+    <p>Ce site a une nouvelle adresse. <strong>Veuillez bien enregistrer la nouvelle adresse ci-dessous</strong> — ajoutez-la à vos favoris ou à votre écran d'accueil — et utilisez-la désormais. L'ancien lien sera bientôt désactivé.</p>
+    <a class="newlink" id="newLink" href="#">Loading the new address… / Chargement de la nouvelle adresse…</a>
+    <a class="btn" id="continueBtn" href="#">Continue to the new site / Continuer vers le nouveau site</a>
     <p class="count" id="countText"></p>
   </div>
 <script>
@@ -89,18 +97,18 @@
       link.href = url;
       btn.href = url;
       var seconds = 8;
-      countText.textContent = "Continuing automatically in " + seconds + " seconds…";
+      countText.textContent = "Continuing automatically in " + seconds + " seconds… / Redirection automatique dans " + seconds + " secondes…";
       var timer = setInterval(function () {
         seconds--;
         if (seconds <= 0) {
           clearInterval(timer);
           window.location.href = url;
         } else {
-          countText.textContent = "Continuing automatically in " + seconds + " seconds…";
+          countText.textContent = "Continuing automatically in " + seconds + " seconds… / Redirection automatique dans " + seconds + " secondes…";
         }
       }, 1000);
     } else {
-      link.textContent = "The new address is not available here.";
+      link.textContent = "The new address is not available here. / La nouvelle adresse n'est pas disponible ici.";
       link.removeAttribute("href");
       btn.style.display = "none";
     }
